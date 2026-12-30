@@ -90,12 +90,20 @@ const NAMED = [[/tea ?(set|pot|cup)|お茶|急須/i, '1fad6'], [/bottle|瓶|ボ�
 /** The things in a text: its emoji, or else what its words name. */
 const things = (s) => { const a = shapesIn(s).filter((k) => !FACES.test(k)); if (a.length) return a; const k = NAMED.filter(([r]) => r.test(s)).map(([, k]) => k), w = k.length ? null : shapeFor(s.replace(EMOJI, ' '), true); return [...k, ...(w && !FACES.test(w) ? [w] : [])].filter((x) => Object.hasOwn(shapes, x)).slice(0, 3); };
 export const askScene = S.askScene, mayBeYoung = S.mayBeYoung;
+/**
+ * How many tokens of the answer the planner may read. The cloud models that plan a picture have a wide
+ * memory, so this is the whole answer in practice, and only a model with a narrow one still gets the room
+ * it had. The lines the model writes back are kept out of it. A phone chat plans its own picture and is
+ * unchanged.
+ */
+export const roomFor = (ctx, cloudy) => (cloudy ? Math.max(3000, Math.min(32000, Math.floor(ctx * 0.7) - 3000)) : Math.floor(ctx * 0.45));
 export const readScene = (text, young) => S.readScene(text, things, young, tidy);
 export const sceneFromText = (text) => S.sceneFromText(text, things);
 /** The moment for an image model: {scene, told, prompt}, or null when the model's lines can't be read. Then nothing is sent. */
 export function readFlux(text, young) {
   const scene = readScene(text, young); if (!scene) return null;
-  const [told, prompt] = S.describe(text, scene, young, (k) => shapes[k][2].split(',')[0]); return { scene, told, prompt };
+  const [told, prompt, drift] = S.describe(text, scene, young, (k) => shapes[k][2].split(',')[0]);
+  return { scene, told, prompt, ...(drift ? { drift } : {}) };
 }
 
 // --------------------------------------------------------------- reading the plan

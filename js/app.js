@@ -9,7 +9,7 @@ import * as K from './kokoro.js';
 import * as L from './lock.js';
 import * as P from './picture.js';
 
-const VERSION = '0.15'; // on every screen. 0.15 goes with tsuzuki-15 in sw.js: raise both together
+const VERSION = '0.16'; // on every screen. 0.16 goes with tsuzuki-16 in sw.js: raise both together
 
 // ----------------------------------------------------------------- helpers
 const $ = (id) => document.getElementById(id);
@@ -316,7 +316,13 @@ VIEWS.chat = () => {
         !jobs.has(c.id) && c.kind === 'cloud' && how !== 'steps' && act('Image model', () => askPainter((k) => { makePicture(c, m, k); full(true); })),
         act('Remove', () => { m.picture = null; notDrawn.delete(m.id); saveChat(c); full(); })),
         notDrawn.has(m.id) && h('p.sub.why', { role: 'status' }, `${notDrawn.get(m.id)} ${by ? 'This is the earlier one. Tap Built-in picture to have the app draw it.' : "This is the app's own picture."}`),
-        by && h('details.told', {}, h('summary', {}, `Drawn by ${by.name}${m.picture.cost > 0 ? ` for $${(+m.picture.cost).toFixed(3)}` : ''}`), h('p.sub', {}, `What ${by.who} got: ${String(m.picture.told || '').slice(0, 600)}`))].filter(Boolean));
+        // Say why a kiss or a hug came out as two people talking, instead of leaving it a mystery.
+        m.picture.held && h('p.sub.why', { role: 'status' }, `The two were going to ${m.picture.held === 'hands' ? 'hold hands' : m.picture.held}, but ${m.picture.young ? "this chat's own words hint that someone may be under 18" : 'nothing in this chat says everyone is 18 or older'}, so they stand a step apart and talk.`),
+        by && h('details.told', {}, h('summary', {}, `Drawn by ${by.name}${m.picture.cost > 0 ? ` for $${(+m.picture.cost).toFixed(3)}` : ''}`),
+          h('p.sub', {}, `What ${by.who} got: ${String(m.picture.told || '').slice(0, 600)}`),
+          // The model's own sentence is only used when it says the same moment as the lines it came with.
+          m.picture.drift && h('p.sub', {}, `Its own sentence was not sent, because it named a different moment: ${String(m.picture.drift).slice(0, 300)}`),
+          m.picture.adults !== undefined && h('p.sub', {}, `The chat's model answered ADULTS: ${m.picture.adults || '(nothing)'}`))].filter(Boolean));
     };
     if (P.ready()) fill(); else P.load().then(() => { fill(); if (nearEnd) log.scrollTop = log.scrollHeight; }, fail);
     return box;
@@ -569,7 +575,7 @@ function pickPrompt(c) {
 VIEWS.prompts = () => h('div.view', {},
   h('div.bar', {}, h('button.tap', { ariaLabel: 'Back to chats', html: I.back, onclick: () => go('home') }), h('h1'), h('button.tap', { onclick: () => fromFiles().then((n) => n && draw()) }, 'From files')),
   h('div.scroll', {}, h('h2.big', {}, 'System prompts'),
-    h('p.sub', {}, 'A system prompt tells the model how to behave. Write one here, or bring in notes from Files, such as your Obsidian folder.'), h('br'),
+    h('p.sub', {}, 'A system prompt tells the model how to behave. Write one here, or bring in notes from Files, such as your Obsidian folder. Ages belong here too: the picture planner reads them when it decides whether a kiss may be drawn.'), h('br'),
     prompts.length ? group(...[...prompts].sort((a, b) => b.updated - a.updated).map((p) => row({ title: p.name, sub: h('span.sub.one', {}, p.text), onclick: () => go('edit', { id: p.id }) }))) : null),
   h('div.composer', {}, h('button.primary', { onclick: () => go('edit', {}) }, 'New prompt')));
 

@@ -1,6 +1,6 @@
 // Lets the app open with no internet, and gives Safari the two headers that let
 // a phone model use more than one processor core (GitHub Pages can't send them).
-const V = 'tsuzuki-15';
+const V = 'tsuzuki-16';
 const KOKORO = 'kokoro-runtime-1.2.1'; // the downloaded voice's program stays here when the app gets a new version
 const WLLAMA = 'wllama-runtime-4.1.0-2.3.7'; // so does the program of the phone models. Change this name when a file in vendor/wllama or vendor/wllama-2 changes
 const isWllama = (path) => /\/vendor\/wllama(-2)?\//.test(path);

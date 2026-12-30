@@ -70,10 +70,19 @@ export async function planPicture(chat, m, opts, { signal, status = () => {}, st
   await e.ready(chat, opts, status);
   status('Planning the picture…');
   const question = all.slice(0, all.indexOf(m)).reverse().find((x) => x.role === 'user')?.content || '';
+  // A model with a wide memory reads the whole answer, the whole setup and a long stretch of the chat before
+  // it; a narrow one gets about what it got before. The twelve messages the app checks for a minor are the
+  // ceiling for the story: the window below is those same twelve, less the answer itself.
+  const wide = e.ctx() >= 32768;
   let text = m.content;
-  const room = cloudy ? 3000 : Math.floor(e.ctx() * 0.45);
+  const room = P.roomFor(e.ctx(), cloudy);
   while ((await e.count(text)) > room) text = text.slice(0, Math.floor(text.length * 0.8)); // the start says what it is about
-  const messages = steps ? P.askFor(question, text, !cloudy) : P.askScene(question, text, chat.system, !!by);
+  // How old the people are is often said once, early, and never again, so the model that answers ADULTS is
+  // shown the messages before this answer as well, not this answer alone. Every one of them is already
+  // inside the twelve messages the app checks for a minor just above, so a story that hints at one still
+  // sets `young` whatever the model answers; the window can only add grown-up evidence, never remove it.
+  const story = before(all).slice(wide ? -12 : -7, -1).map((x) => `${x.role === 'user' ? 'You' : 'The model'}: ${String(x.content).slice(0, wide ? 800 : 300)}`).join('\n');
+  const messages = steps ? P.askFor(question, text, !cloudy) : P.askScene(text, String(chat.system || '').slice(0, wide ? 8000 : 1200), !!by, story);
   let plan = null;
   for (let go = 0; go < 2 && !plan; go++) { // models that think first need the room
     const r = await e.chat(chat, { messages, maxTokens: cloudy ? 3000 : 160, temperature: go || m.picture ? 0.8 : 0.3, signal });
@@ -86,7 +95,10 @@ export async function planPicture(chat, m, opts, { signal, status = () => {}, st
     if (!plan) throw new Error(`The chat's model wrote no scene that I can read, so nothing went to ${name}. Try again.`);
     signal?.throwIfAborted(); status(`${name} is drawing…`);
     let got; try { got = await e.image(chat, plan.prompt, by, { signal }); } catch (x) { x.scene = plan.scene; throw x; }
-    return { kind: 'flux', by, img: await P.toSilhouette(got.b64, got.type), title: plan.scene.title, told: plan.told, cost: got.cost };
+    // `adults`, `young` and `held` come along, so the app can say why the two only talk; `drift` is the
+    // sentence the model wrote that was not sent, so it can say why the artist was told something else.
+    const seen = plan.scene;
+    return { kind: 'flux', by, img: await P.toSilhouette(got.b64, got.type), title: seen.title, told: plan.told, cost: got.cost, adults: seen.adults, young: seen.young, ...(seen.held ? { held: seen.held } : {}), ...(plan.drift ? { drift: plan.drift } : {}) };
   }
   if (!plan && !steps) plan = P.sceneFromText(m.content);
   if (!plan && !cloudy) plan = P.planFromText(m.content);
